@@ -1,10 +1,23 @@
 {
   "name": "backend-task",
   "version": "0.0.1",
-  "description": "",
-  "author": "",
   "private": true,
+  "description": "This section answers the **mandatory architecture questions** required for the backend hiring assignment.",
+  "homepage": "https://github.com/Biswa8260/backend-task#readme",
+  "bugs": {
+    "url": "https://github.com/Biswa8260/backend-task/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Biswa8260/backend-task.git"
+  },
   "license": "UNLICENSED",
+  "author": "",
+  "type": "commonjs",
+  "main": "index.js",
+  "directories": {
+    "test": "test"
+  },
   "scripts": {
     "build": "nest build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
