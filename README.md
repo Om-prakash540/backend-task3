@@ -1,98 +1,138 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Multi-Tenant Issue & Activity Management API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+## Architecture & Design Decisions
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+This section answers the **mandatory architecture questions** required for the backend hiring assignment.
 
-## Description
+---
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## 1. How did you implement multi-tenancy in NestJS?
 
-## Project setup
+Multi-tenancy is implemented using **organization-based data scoping**.
+
+* Each request carries mocked user context via HTTP headers:
+
+  * `x-user-id`
+  * `x-org-id`
+  * `x-role`
+* A custom **UserContextMiddleware** extracts these headers and attaches a `user` object to the request.
+* Every database model (Issue, Activity) includes an `organizationId` field.
+* All read/write operations in services explicitly filter by `organizationId`.
+
+This ensures:
+
+* Users can only access data belonging to their own organization
+* No shared or global data access across tenants
+
+Multi-tenancy is enforced at the **service/database query level**, not just at the controller layer.
+
+---
+
+## 2. Where does authorization logic live (Guard vs Service) and why?
+
+Authorization logic primarily lives in the **service layer**, with optional role checks in guards.
+
+**Reasoning:**
+
+* Services are the last line before database access
+* Prevents accidental bypass of authorization logic if controllers change
+* Ensures business rules are always enforced regardless of entry point
+
+Examples:
+
+* Only `ADMIN` users can:
+
+  * Update issue status
+  * Change assignee
+  * Delete issues
+
+This approach is safer than controller-only checks and is easier to audit and test.
+
+---
+
+## 3. How would you prevent cross-organization data leaks in production?
+
+To prevent cross-organization data leaks:
+
+* Enforce `organizationId` filtering on **every Prisma query**
+* Never query by `id` alone without also checking `organizationId`
+* Centralize database access through services
+* Avoid exposing raw Prisma client outside services
+
+Additional production safeguards:
+
+* Database-level indexes on `(id, organizationId)`
+* Row-level security (RLS) if using PostgreSQL
+* Strict DTO validation using `class-validator`
+* Code reviews focused on tenant isolation
+
+---
+
+## 4. What parts of this system would break or need redesign at scale (100,000 organizations)?
+
+At large scale, the following would require redesign:
+
+1. **Single database**
+
+   * Would need sharding or per-tenant databases
+
+2. **Middleware-based user context**
+
+   * Should move to JWT-based authentication with tenant claims
+
+3. **Activity logging**
+
+   * High write volume may require async processing or event queues
+
+4. **Indexes & queries**
+
+   * Need optimized compound indexes and pagination
+
+5. **Monolithic structure**
+
+   * Could evolve into microservices (Issues, Activities, Auth)
+
+---
+
+## 5. What features did you intentionally skip due to time constraints and why?
+
+The following features were intentionally skipped:
+
+* Authentication / Login system
+
+  * Explicitly out of scope per assignment
+
+* Automated testing
+
+  * Time constraint (2 hours)
+
+* Pagination & filtering
+
+  * Not required for core functionality
+
+* Audit metadata (timestamps per field change)
+
+  * Basic activity logging implemented instead
+
+* Deployment configuration (Docker, CI/CD)
+
+  * Explicitly out of scope
+
+These decisions allowed focus on **correct architecture, data isolation, and authorization**, which are the core evaluation criteria.
+
+---
+
+## Final Notes
+
+This backend focuses on:
+
+* Correct NestJS architecture
+* Strong multi-tenancy enforcement
+* Clean separation of concerns
+* Production-safe authorization patterns
+
+The application starts successfully using:
 
 ```bash
-$ npm install
+npm run start
 ```
-
-## Compile and run the project
-
-```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
-```
-
-## Run tests
-
-```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
-```
-
-## Deployment
-
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
-
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
